@@ -1,0 +1,49 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions: {}
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        shell: [powershell, pwsh]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          Import-Module Pester -MinimumVersion 5.9 -MaximumVersion 5.99
+          $configuration = New-PesterConfiguration
+          $configuration.Run.Exit = $true
+          $configuration.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $configuration
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          $findings = @(Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1)
+          $findings | Format-Table -AutoSize -Wrap ScriptName, Line, RuleName, Message
+          if ($findings) { throw "PSScriptAnalyzer reported $($findings.Count) findings." }
+      # Windows PowerShell 5.1 decodes a release download as Latin-1, so anything but ASCII would break irm | iex.
+      - run: "! LC_ALL=C grep -nP '[^\\x00-\\x7F]' wsl-loopback-fix.ps1"

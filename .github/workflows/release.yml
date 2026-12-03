@@ -1,0 +1,50 @@
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions: {}
+jobs:
+  test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    # A Windows runner would check the script out with CRLF line endings and publish that.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # gh reads the release notes from the tag's message.
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" wsl-loopback-fix.ps1 --verify-tag --notes-from-tag --title "${GITHUB_REF_NAME#v}"
+
+  smoke:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        shell: [powershell, pwsh]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - run: |
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/wsl-loopback-fix.ps1"
+          $target = curl.exe --silent --output NUL --write-out '%{redirect_url}' $url
+          if ($target -notlike "*/releases/download/$env:GITHUB_REF_NAME/*") { throw "latest points to $target" }
+
+          $message = Invoke-RestMethod $url | Invoke-Expression 6>&1
+          if ("$message" -ne 'wsl-loopback-fix installed.') { throw "Install printed: $message" }
+
+          $message = & ([scriptblock]::Create((Invoke-RestMethod $url))) -Remove 6>&1
+          if ("$message" -ne 'wsl-loopback-fix removed.') { throw "Remove printed: $message" }
