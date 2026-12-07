@@ -61,7 +61,8 @@ On one machine, requests that open a new loopback connection were about 1% slowe
 
 ## Limits
 
-- The fix has been verified against the bug on one x86_64 machine running Windows 11 build 26200. The script is also tested on Windows Server 2025 and Windows 11 on ARM, but not against the bug there.
+- The fix has been verified against the bug on two machines: x86_64 with Windows 11 build 26200, and ARM64 with build 28000 ([report](https://github.com/microsoft/WSL/issues/41137#issuecomment-7436669537)). The script is also tested on Windows Server 2025, but not against the bug there.
+- Connections from Windows to WSL over `[::1]` fail with or without the fix. Linux discards `::1` packets that arrive on `loopback0`.
 - A Windows update could stop the filters from helping. They would do no harm, and the hang would return.
 - Once Microsoft fixes the bug, the filters do nothing and can be removed.
 
